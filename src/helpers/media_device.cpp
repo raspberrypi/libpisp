@@ -22,6 +22,24 @@
 namespace fs = std::filesystem;
 using namespace libpisp::helpers;
 
+namespace
+{
+
+/* Lock or unlock the whole device with an open file description (OFD) lock. */
+int ofd_lock(int fd, short type)
+{
+	struct flock fl = {};
+
+	fl.l_type = type;
+	fl.l_whence = SEEK_SET;
+	fl.l_start = 0;
+	fl.l_len = 0;
+
+	return fcntl(fd, F_OFD_SETLK, &fl);
+}
+
+} // namespace
+
 struct DeviceNode
 {
 	std::string name;
@@ -156,17 +174,17 @@ std::string MediaDevice::Acquire(const std::string &device)
 		if (!device.empty() && m.media_node != device)
 			continue;
 
-		// Check if this process has the lock.
+		// Check if this instance already holds the lock.
 		auto it = lock_map_.find(m.media_node.c_str());
 		if (it != lock_map_.end())
 			continue;
 
-		// Check if another process has the lock.
+		// Check if another process or MediaDevice instance holds the lock.
 		DeviceFd fd(m.media_node.c_str(), O_RDWR | O_CLOEXEC);
 		if (!fd.Valid())
 			continue;
 
-		if (lockf(fd.Get(), F_TLOCK, 0))
+		if (ofd_lock(fd.Get(), F_WRLCK))
 			continue;
 
 		lock_map_.emplace(std::piecewise_construct, std::forward_as_tuple(m.media_node),
@@ -249,6 +267,6 @@ std::map<std::string, DeviceFd>::iterator MediaDevice::unlock(const std::string 
 	if (it == lock_map_.end())
 		return lock_map_.end();
 
-	std::ignore = lockf(it->second.Get(), F_ULOCK, 0);
+	std::ignore = ofd_lock(it->second.Get(), F_UNLCK);
 	return lock_map_.erase(it);
 }
