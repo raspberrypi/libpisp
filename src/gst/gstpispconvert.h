@@ -50,6 +50,8 @@ struct _GstPispConvertClass
 struct _GstPispConvertPrivate
 {
 	/* C++ objects */
+	/* Holds the device lock, so must outlive backend_device. */
+	std::unique_ptr<libpisp::helpers::MediaDevice> media_device;
 	std::unique_ptr<libpisp::helpers::BackendDevice> backend_device;
 	std::unique_ptr<libpisp::BackEnd> backend;
 	const libpisp::PiSPVariant *variant;
