@@ -1317,6 +1317,19 @@ cleanup:
 }
 
 /*
+ * Release the backend device and the media device lock held for it.
+ */
+static void gst_pisp_convert_release_device(GstPispConvert *self)
+{
+	self->priv->backend.reset();
+	self->priv->backend_device.reset();
+	self->priv->media_device.reset();
+
+	g_free(self->priv->media_dev_path);
+	self->priv->media_dev_path = nullptr;
+}
+
+/*
  * Start the element - acquire backend device.
  */
 static gboolean gst_pisp_convert_start(GstPispConvert *self)
@@ -1327,12 +1340,13 @@ static gboolean gst_pisp_convert_start(GstPispConvert *self)
 
 	try
 	{
-		libpisp::helpers::MediaDevice devices;
+		self->priv->media_device = std::make_unique<libpisp::helpers::MediaDevice>();
 
-		std::string media_dev = devices.Acquire();
+		std::string media_dev = self->priv->media_device->Acquire();
 		if (media_dev.empty())
 		{
 			GST_ERROR_OBJECT(self, "Unable to acquire any pisp_be device!");
+			gst_pisp_convert_release_device(self);
 			return FALSE;
 		}
 
@@ -1342,11 +1356,12 @@ static gboolean gst_pisp_convert_start(GstPispConvert *self)
 		if (!self->priv->backend_device->Valid())
 		{
 			GST_ERROR_OBJECT(self, "Failed to create backend device");
+			gst_pisp_convert_release_device(self);
 			return FALSE;
 		}
 
 		const std::vector<libpisp::PiSPVariant> &variants = libpisp::get_variants();
-		const media_device_info info = devices.DeviceInfo(media_dev);
+		const media_device_info info = self->priv->media_device->DeviceInfo(media_dev);
 
 		auto variant_it = std::find_if(variants.begin(), variants.end(),
 									   [&info](const auto &v) { return v.BackEndVersion() == info.hw_revision; });
@@ -1354,6 +1369,7 @@ static gboolean gst_pisp_convert_start(GstPispConvert *self)
 		if (variant_it == variants.end())
 		{
 			GST_ERROR_OBJECT(self, "Backend hardware could not be identified: %u", info.hw_revision);
+			gst_pisp_convert_release_device(self);
 			return FALSE;
 		}
 
@@ -1365,6 +1381,7 @@ static gboolean gst_pisp_convert_start(GstPispConvert *self)
 	catch (const std::exception &e)
 	{
 		GST_ERROR_OBJECT(self, "Failed to start: %s", e.what());
+		gst_pisp_convert_release_device(self);
 		return FALSE;
 	}
 
@@ -1402,11 +1419,8 @@ static gboolean gst_pisp_convert_stop(GstPispConvert *self)
 		self->priv->pending_segment = nullptr;
 	}
 
-	self->priv->backend.reset();
-	self->priv->backend_device.reset();
+	gst_pisp_convert_release_device(self);
 
-	g_free(self->priv->media_dev_path);
-	self->priv->media_dev_path = nullptr;
 	self->priv->configured = FALSE;
 	self->priv->use_dmabuf_input = FALSE;
 	self->priv->in_has_meta = FALSE;
