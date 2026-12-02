@@ -1538,9 +1538,6 @@ static gboolean gst_pisp_convert_sink_query(GstPad *pad, GstObject *parent, GstQ
 	{
 		/* Indicate support for VideoMeta (required for DMABuf) */
 		gst_query_add_allocation_meta(query, GST_VIDEO_META_API_TYPE, nullptr);
-		/* Offer dmabuf allocator */
-		if (self->priv->dmabuf_allocator)
-			gst_query_add_allocation_param(query, self->priv->dmabuf_allocator, nullptr);
 		ret = TRUE;
 		break;
 	}
