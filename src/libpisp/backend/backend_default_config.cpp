@@ -102,34 +102,32 @@ void initialise_gamma(pisp_be_gamma_config &gamma, const json &root)
 	static constexpr unsigned int SlopeBits = 14;
 	static constexpr unsigned int PosBits = 16;
 
-	int lastY = 0;
+	int nextY = pwl.Eval(0);
 	for (unsigned int i = 0; i < num_points; i++)
 	{
-		int x, y;
-		if (i < 32)
-			x = i * 512;
-		else if (i < 48)
-			x = (i - 32) * 1024 + 16384;
-		else
-			x = std::min(65535u, (i - 48) * 2048 + 32768);
+		unsigned int nextI = i + 1;
 
-		y = pwl.Eval(x);
-		if (y < 0 || (i && y < lastY))
+		int nextX;
+		if (nextI < 32)
+			nextX = nextI * 512;
+		else if (nextI < 48)
+			nextX = (nextI - 32) * 1024 + 16384;
+		else
+			nextX = (nextI - 48) * 2048 + 32768;
+
+		int y = nextY;
+		nextY = pwl.Eval(nextX);
+		if (y < 0 || nextY < y)
 			throw std::runtime_error("initialise_gamma: Malformed LUT");
 
-		if (i)
+		unsigned int slope = nextY - y;
+		if (slope >= (1u << SlopeBits))
 		{
-			unsigned int slope = y - lastY;
-			if (slope >= (1u << SlopeBits))
-			{
-				slope = (1u << SlopeBits) - 1;
-				y = lastY + slope;
-			}
-			gamma.lut[i - 1] |= slope << PosBits;
+			slope = (1u << SlopeBits) - 1;
+			nextY = y + slope;
 		}
 
-		gamma.lut[i] = y;
-		lastY = y;
+		gamma.lut[i] = y | (slope << PosBits);
 	}
 }
 
